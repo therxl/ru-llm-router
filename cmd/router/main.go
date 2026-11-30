@@ -36,10 +36,15 @@ func main() {
 	}
 
 	mux := http.NewServeMux()
+
+	// Главная страница веб-интерфейса.
+	mux.Handle("GET /", http.FileServer(http.Dir("web")))
+
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
+
 	mux.Handle("POST /v1/chat/completions", api.NewHandler(rt))
 
 	server := &http.Server{
