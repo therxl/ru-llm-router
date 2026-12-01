@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"log"
@@ -45,6 +46,7 @@ func main() {
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
 
+	mux.Handle("GET /v1/connections", api.NewConnectionsHandler(cfg.Connections))
 	mux.Handle("POST /v1/chat/completions", api.NewHandler(rt))
 
 	server := &http.Server{
