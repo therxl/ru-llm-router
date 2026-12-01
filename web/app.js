@@ -27,6 +27,8 @@ const originalInputPlaceholder = input.placeholder;
 
 let chats = [];
 let activeChatId = null;
+let availableConnections = [];
+const connectionLabels = new Map();
 let isSending = false;
 let chatIdToDelete = null;
 let chatIdToRename = null;
@@ -76,13 +78,31 @@ function saveState() {
 }
 
 function getModelName(model) {
-    const names = {
-        "mock-default": "Mock",
-        "qwen-local": "Qwen",
-        "openai": "OpenAI"
-    };
+    return connectionLabels.get(model) || model;
+}
 
-    return names[model] || model;
+async function loadConnections() {
+    const response = await fetch("/v1/connections");
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(data.error?.message || "Не удалось загрузить подключения");
+    }
+
+    if (!Array.isArray(data.connections) || data.connections.length === 0) {
+        throw new Error("В конфигурации не найдено ни одного подключения");
+    }
+
+    availableConnections = data.connections;
+    connection.replaceChildren();
+
+    availableConnections.forEach(item => {
+        const option = document.createElement("option");
+        option.value = item.name;
+        option.textContent = `${item.name} — ${item.provider} (${item.model})`;
+        connectionLabels.set(item.name, option.textContent);
+        connection.appendChild(option);
+    });
 }
 
 function closeChatMenus() {
@@ -451,7 +471,9 @@ function renderChat() {
     messagesElement.scrollTop = messagesElement.scrollHeight;
 }
 
-function createNewChat(model = connection.value) {
+function createNewChat(model = connection.value || availableConnections[0]?.name) {
+    if (!model) return;
+
     const chat = createChat(model);
 
     chats.unshift(chat);
@@ -477,7 +499,7 @@ function deleteActiveChat() {
     deleteChatDialog.close();
 
     if (!getActiveChat()) {
-        createNewChat("mock-default");
+        createNewChat(availableConnections[0]?.name);
     } else {
         connection.value = getActiveChat().model;
         renderChat();
@@ -713,7 +735,11 @@ function loadState() {
         if (oldSaved) {
             try {
                 const oldState = JSON.parse(oldSaved);
-                const chat = createChat(oldState.connection || "mock-default");
+                const legacyModel = oldState.connection;
+                const model = availableConnections.some(item => item.name === legacyModel)
+                    ? legacyModel
+                    : availableConnections[0].name;
+                const chat = createChat(model);
 
                 if (Array.isArray(oldState.history)) {
                     chat.messages = oldState.history.map(message => ({
@@ -742,6 +768,14 @@ function loadState() {
             }
         }
     }
+
+    // Если подключение из сохранённого чата удалили из конфигурации,
+    // назначаем первое доступное подключение, чтобы чат оставался отправляемым.
+    chats.forEach(chat => {
+        if (!availableConnections.some(item => item.name === chat.model)) {
+            chat.model = availableConnections[0].name;
+        }
+    });
 
     if (!getActiveChat() && chats.length > 0) {
         activeChatId = chats[0].id;
@@ -925,4 +959,16 @@ document.addEventListener("keydown", event => {
     event.preventDefault();
 });
 
-loadState();
+async function initialize() {
+    try {
+        await loadConnections();
+        loadState();
+    } catch (error) {
+        connection.disabled = true;
+        newChatButton.disabled = true;
+        sendButton.disabled = true;
+        messagesElement.textContent = `Не удалось загрузить список подключений: ${error.message}`;
+    }
+}
+
+initialize();
