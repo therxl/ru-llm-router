@@ -1,0 +1,815 @@
+* {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f4f5f7;
+            color: #202124;
+        }
+
+        .app {
+            display: flex;
+            width: 100%;
+            height: 100vh;
+        }
+
+        /* Боковая панель */
+
+        .sidebar {
+            width: 260px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            padding: 16px;
+            background: #202123;
+            color: white;
+        }
+
+        .new-chat-button {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #555;
+            border-radius: 8px;
+            background: transparent;
+            color: white;
+            font-size: 15px;
+            cursor: pointer;
+            text-align: left;
+        }
+
+        .new-chat-button:hover {
+            background: #343541;
+        }
+
+        .chat-list {
+            flex: 1;
+            overflow-y: auto;
+            margin-top: 20px;
+        }
+
+        /* Группы диалогов */
+
+        .chat-group {
+            margin-bottom: 18px;
+        }
+
+        .chat-group-title {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            margin: 0 0 7px;
+            padding: 5px 8px;
+            color: #aaa;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .chat-group .chat-item {
+            padding-left: 14px;
+            font-size: 13px;
+        }
+
+        .chat-item {
+            width: 100%;
+            display: block;
+            margin-bottom: 6px;
+            padding: 11px;
+            border: none;
+            border-radius: 7px;
+            background: transparent;
+            color: #ddd;
+            text-align: left;
+            cursor: pointer;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .chat-item:hover {
+            background: #343541;
+        }
+
+        .chat-item.active {
+            background: #444654;
+            color: white;
+        }
+
+        /* Управление чатами */
+
+        .chat-entry {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin-bottom: 6px;
+        }
+
+        .chat-entry .chat-item {
+            flex: 1;
+            min-width: 0;
+            width: auto;
+            margin-bottom: 0;
+        }
+
+        .chat-menu-button {
+            flex-shrink: 0;
+            width: 30px;
+            height: 34px;
+            border: none;
+            border-radius: 6px;
+            background: transparent;
+            color: #bbb;
+            font-size: 20px;
+            cursor: pointer;
+            opacity: 0;
+        }
+
+        .chat-entry:hover .chat-menu-button,
+        .chat-menu-button:focus {
+            opacity: 1;
+        }
+
+        .chat-menu-button:hover {
+            background: #444654;
+            color: white;
+        }
+
+        .chat-context-menu {
+            position: absolute;
+            z-index: 10;
+            top: 34px;
+            right: 0;
+            min-width: 140px;
+            padding: 5px;
+            border: 1px solid #444;
+            border-radius: 8px;
+            background: #292a2d;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .chat-context-menu button {
+            width: 100%;
+            padding: 9px 10px;
+            border: none;
+            border-radius: 5px;
+            background: transparent;
+            color: #ff7777;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .chat-context-menu button:hover {
+            background: #444;
+        }
+
+        /* Основная область */
+
+        .main {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            background: white;
+        }
+
+        header {
+            padding: 20px 24px;
+            border-bottom: 1px solid #ddd;
+        }
+
+        header h1 {
+            margin: 0 0 14px;
+            font-size: 22px;
+        }
+
+        select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            background: white;
+            font-size: 14px;
+        }
+
+        select:disabled {
+            background: #eee;
+        }
+
+        /* Сообщения */
+
+        #messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px;
+        }
+
+        .message-row {
+            display: flex;
+            flex-direction: column;
+            margin-bottom: 18px;
+        }
+
+        .message-row.user {
+            align-items: flex-end;
+        }
+
+        .message-row.assistant {
+            align-items: flex-start;
+        }
+
+        .message-label {
+            margin-bottom: 5px;
+            padding: 0 4px;
+            color: #777;
+            font-size: 12px;
+        }
+
+        .message {
+            max-width: 80%;
+            padding: 12px 16px;
+            border-radius: 10px;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .user .message {
+            background: #dceaff;
+        }
+
+        .assistant .message {
+            background: #eeeeee;
+        }
+
+        .system {
+            margin: 12px auto;
+            color: #777;
+            text-align: center;
+            font-size: 13px;
+        }
+
+        /* Поле ввода */
+
+        .input-area {
+            display: flex;
+            gap: 10px;
+            padding: 16px 24px;
+            border-top: 1px solid #ddd;
+        }
+
+        textarea {
+            flex: 1;
+            min-height: 52px;
+            max-height: 180px;
+            resize: vertical;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            font: inherit;
+        }
+
+        button.send-button {
+            padding: 0 22px;
+            border: none;
+            border-radius: 8px;
+            background: #2563eb;
+            color: white;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Адаптация для узких экранов */
+
+        @media (max-width: 700px) {
+            .sidebar {
+                width: 190px;
+                padding: 10px;
+            }
+
+            header {
+                padding: 16px;
+            }
+
+            #messages {
+                padding: 16px;
+            }
+
+            .message {
+                max-width: 95%;
+            }
+
+            .input-area {
+                padding: 12px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .sidebar {
+                width: 135px;
+                padding: 8px;
+            }
+
+            .new-chat-button {
+                font-size: 12px;
+                padding: 9px;
+            }
+
+            .chat-item {
+                font-size: 12px;
+                padding: 8px;
+            }
+
+            .chat-menu-button {
+                opacity: 1;
+                width: 24px;
+            }
+
+            button.send-button {
+                padding: 0 12px;
+                font-size: 13px;
+            }
+        }
+
+        /* Окно создания чата */
+
+        #new-chat-dialog {
+            width: 420px;
+            max-width: calc(100% - 32px);
+            padding: 28px;
+            border: 1px solid #e0e0e0;
+            border-radius: 14px;
+            background: #ffffff;
+            color: #202124;
+            box-shadow: 0 15px 50px rgba(0, 0, 0, 0.2);
+        }
+
+        #new-chat-dialog::backdrop {
+            background: rgba(20, 22, 28, 0.55);
+            backdrop-filter: blur(3px);
+        }
+
+        #new-chat-dialog h2 {
+            margin: 0 0 24px;
+            font-size: 22px;
+        }
+
+        #new-chat-dialog label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 14px;
+            color: #555;
+        }
+
+        #new-chat-dialog select {
+            width: 100%;
+            margin-bottom: 22px;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            font-size: 15px;
+        }
+
+        .dialog-buttons {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+
+        .dialog-buttons button {
+            padding: 10px 16px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            background: white;
+            color: #333;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        .dialog-buttons button[type="submit"] {
+            border-color: #2563eb;
+            background: #2563eb;
+            color: white;
+        }
+
+        .dialog-buttons button:hover {
+            filter: brightness(0.95);
+        }
+
+        /* Окно подтверждения удаления */
+
+        #delete-chat-dialog {
+            width: 420px;
+            max-width: calc(100% - 32px);
+            padding: 26px;
+            border: 1px solid #e0e0e0;
+            border-radius: 14px;
+            background: white;
+            color: #202124;
+            box-shadow: 0 15px 50px rgba(0, 0, 0, 0.2);
+        }
+
+        #delete-chat-dialog::backdrop {
+            background: rgba(20, 22, 28, 0.55);
+            backdrop-filter: blur(3px);
+        }
+
+        #delete-chat-dialog h2 {
+            margin: 0 0 14px;
+            font-size: 21px;
+        }
+
+        #delete-chat-dialog p {
+            margin: 0 0 22px;
+            color: #555;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+        }
+
+        .delete-dialog-buttons {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+
+        .delete-dialog-buttons button {
+            padding: 10px 16px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            background: white;
+            color: #333;
+            cursor: pointer;
+        }
+
+        .delete-dialog-buttons .confirm-delete {
+            border-color: #dc2626;
+            background: #dc2626;
+            color: white;
+        }
+
+        .delete-dialog-buttons button:hover {
+            filter: brightness(0.95);
+        }
+
+
+/* Окно переименования чата */
+
+/* Окно переименования чата */
+
+#rename-chat-dialog {
+    width: 420px;
+    max-width: calc(100% - 32px);
+    padding: 28px;
+    border: none;
+    border-radius: 16px;
+    outline: none;
+    background: #ffffff;
+    color: #202124;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+
+#rename-chat-dialog::backdrop {
+    background: rgba(20, 22, 28, 0.55);
+    backdrop-filter: blur(3px);
+}
+
+#rename-chat-dialog h2 {
+    margin: 0 0 24px;
+    font-size: 22px;
+}
+
+#rename-chat-dialog label {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 14px;
+    color: #555;
+}
+
+#rename-chat-input {
+    width: 100%;
+    margin-bottom: 22px;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    font: inherit;
+}
+
+#rename-chat-dialog .dialog-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+#rename-chat-dialog .dialog-buttons button {
+    padding: 10px 16px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    background: white;
+    color: #333;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+#rename-chat-dialog .dialog-buttons button[type="submit"] {
+    border-color: #2563eb;
+    background: #2563eb;
+    color: white;
+}
+
+#rename-chat-dialog .dialog-buttons button:hover {
+    filter: brightness(0.95);
+}
+
+/* Пункт переименования в меню чата */
+.chat-context-menu button.rename-chat-action {
+    color: #fff;
+}
+
+/* Редактирование сообщения в стиле Telegram */
+
+.message-row.user {
+    position: relative;
+}
+
+.edit-message-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    margin-top: 4px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: #8b929b;
+    cursor: pointer;
+    opacity: 0;
+    transition:
+        opacity 0.15s ease,
+        background-color 0.15s ease,
+        color 0.15s ease;
+}
+
+.edit-message-button svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+}
+
+.edit-message-button:hover,
+.edit-message-button:focus-visible {
+    background: #e9edf2;
+    color: #2563eb;
+    opacity: 1;
+}
+
+.message-row.user:hover .edit-message-button,
+.message-row.user:focus-within .edit-message-button {
+    opacity: 1;
+}
+
+.editing-message-form {
+    align-items: center;
+}
+
+.input-area.editing-message-form {
+    border-top-color: #d7e3f7;
+    background: #f8fbff;
+}
+
+#message-input.editing-message-input {
+    border-color: #9ab8f0;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
+}
+
+.cancel-edit-button {
+    flex-shrink: 0;
+    padding: 0 14px;
+    border: 1px solid #d5dbe5;
+    border-radius: 8px;
+    background: #fff;
+    color: #566174;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease;
+}
+
+.cancel-edit-button:hover {
+    border-color: #b8c2d1;
+    background: #f0f3f7;
+}
+
+button.send-button.save-edit-button {
+    background: #168acd;
+}
+
+button.send-button.save-edit-button:hover {
+    background: #087bbd;
+}
+
+@media (max-width: 480px) {
+    .edit-message-button {
+        width: 32px;
+        height: 32px;
+        opacity: 1;
+    }
+
+    .cancel-edit-button {
+        padding: 0 10px;
+        font-size: 13px;
+    }
+}
+
+/* Markdown в ответах ассистента */
+
+.assistant .message {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.assistant .message > :first-child {
+    margin-top: 0;
+}
+
+.assistant .message > :last-child {
+    margin-bottom: 0;
+}
+
+.assistant .message p,
+.assistant .message ul,
+.assistant .message ol,
+.assistant .message blockquote {
+    margin: 0 0 12px;
+}
+
+.assistant .message ul,
+.assistant .message ol {
+    padding-left: 24px;
+}
+
+.assistant .message li + li {
+    margin-top: 4px;
+}
+
+.assistant .message h1,
+.assistant .message h2,
+.assistant .message h3,
+.assistant .message h4 {
+    margin: 18px 0 10px;
+    line-height: 1.3;
+}
+
+.assistant .message h1 {
+    font-size: 1.35em;
+}
+
+.assistant .message h2 {
+    font-size: 1.2em;
+}
+
+.assistant .message h3,
+.assistant .message h4 {
+    font-size: 1.08em;
+}
+
+.assistant .message a {
+    color: #2563eb;
+    text-decoration: underline;
+    overflow-wrap: anywhere;
+}
+
+.assistant .message blockquote {
+    padding-left: 12px;
+    border-left: 3px solid #c5cbd3;
+    color: #5f6368;
+}
+
+.assistant .message code {
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: #e2e5e9;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 0.9em;
+}
+
+.assistant .message pre {
+    margin: 12px 0;
+    overflow-x: auto;
+    border: 1px solid #d9dde3;
+    border-radius: 8px;
+    background: #f6f8fa;
+}
+
+.assistant .message pre code {
+    display: block;
+    padding: 14px;
+    background: transparent;
+    font-size: 13px;
+    line-height: 1.55;
+    white-space: pre;
+}
+
+.code-block {
+    position: relative;
+    margin: 12px 0;
+}
+
+.code-block pre {
+    margin: 0;
+    padding-top: 36px;
+}
+
+.code-block pre code {
+    padding-top: 8px;
+}
+
+.copy-code-button {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 1;
+    padding: 5px 9px;
+    border: 1px solid #d5dbe3;
+    border-radius: 6px;
+    background: #fff;
+    color: #444;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.copy-code-button:hover {
+    background: #edf1f5;
+}
+
+.copy-code-button:disabled {
+    cursor: default;
+    opacity: 0.7;
+}
+
+@media (max-width: 700px) {
+    .assistant .message {
+        max-width: 95%;
+    }
+
+    .assistant .message pre code {
+        font-size: 12px;
+    }
+}
+
+.copy-code-button {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 34px;
+    height: 34px;
+    padding: 0;
+
+    color: #64748b;
+    background: #ffffff;
+    border: 1px solid #dbe1e8;
+    border-radius: 8px;
+
+    cursor: pointer;
+    transition:
+        color 0.15s ease,
+        background-color 0.15s ease,
+        border-color 0.15s ease;
+}
+
+.copy-code-button:hover {
+    color: #1d4ed8;
+    background: #eff6ff;
+    border-color: #bfdbfe;
+}
+
+.copy-code-button:focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+}
+
+.copy-code-button.copied {
+    color: #15803d;
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+}
+
+.copy-code-button:disabled {
+    cursor: default;
+    opacity: 1;
+}

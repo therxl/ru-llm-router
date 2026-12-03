@@ -9,3 +9,6 @@ configs/local.yaml
 /dist/
 coverage.out
 *.test
+
+# Local build artifact
+/router.exe

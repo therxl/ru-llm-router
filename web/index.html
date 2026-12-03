@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RU LLM Router</title>
+
+    <link rel="stylesheet" href="/style.css">
+
+    <!-- Стили подсветки кода -->
+    <link
+        rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github.min.css"
+    >
+</head>
+
+<body>
+    <div class="app">
+
+        <aside class="sidebar">
+            <button class="new-chat-button" id="new-chat-button">
+                + Новый чат
+            </button>
+
+            <div class="chat-list" id="chat-list"></div>
+        </aside>
+
+        <main class="main">
+            <header>
+                <h1>RU LLM Router</h1>
+            </header>
+
+            <dialog id="new-chat-dialog">
+                <form id="create-chat-form">
+                    <h2>Создать новый чат</h2>
+
+                    <label for="connection">Выберите агента:</label>
+
+                    <select id="connection" disabled>
+                        <option value="">Загрузка подключений…</option>
+                    </select>
+
+                    <div class="dialog-buttons">
+                        <button type="button" id="cancel-new-chat">
+                            Отмена
+                        </button>
+
+                        <button type="submit">
+                            Создать чат
+                        </button>
+                    </div>
+                </form>
+            </dialog>
+
+            <dialog id="rename-chat-dialog">
+                <form id="rename-chat-form">
+                    <h2>Переименовать чат</h2>
+
+                    <label for="rename-chat-input">Новое название:</label>
+
+                    <input
+                        id="rename-chat-input"
+                        type="text"
+                        maxlength="80"
+                        required
+                    >
+
+                    <div class="dialog-buttons">
+                        <button type="button" id="cancel-rename-chat">
+                            Отмена
+                        </button>
+
+                        <button type="submit">
+                            Сохранить
+                        </button>
+                    </div>
+                </form>
+            </dialog>
+
+            <dialog id="delete-chat-dialog">
+                <h2>Удалить чат?</h2>
+
+                <p id="delete-chat-description">
+                    Вы действительно хотите удалить этот диалог?
+                    Это действие нельзя отменить.
+                </p>
+
+                <div class="delete-dialog-buttons">
+                    <button type="button" id="cancel-delete-chat">
+                        Отмена
+                    </button>
+
+                    <button
+                        type="button"
+                        id="confirm-delete-chat"
+                        class="confirm-delete"
+                    >
+                        Удалить
+                    </button>
+                </div>
+            </dialog>
+
+            <section id="messages">
+                <div class="system">
+                    Начните новый чат или выберите существующий.
+                </div>
+            </section>
+
+            <form class="input-area" id="chat-form">
+                <textarea
+                    id="message-input"
+                    placeholder="Введите сообщение..."
+                    rows="2"
+                ></textarea>
+
+                <button
+                    class="send-button"
+                    id="send-button"
+                    type="submit"
+                >
+                    Отправить
+                </button>
+            </form>
+        </main>
+
+    </div>
+
+    <!-- Библиотеки для Markdown, очистки HTML и подсветки кода -->
+    <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js"></script>
+
+    <!-- Скрипт приложения загружается после библиотек -->
+    <script src="/app.js" defer></script>
+</body>
+</html>

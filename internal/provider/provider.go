@@ -1,6 +1,24 @@
 package provider
 
-import "context"
+import (
+	"context"
+	"time"
+)
+
+// Timeout budgets for non-streaming requests.
+const (
+	OpenAITimeout  = 60 * time.Second
+	OllamaTimeout  = 10 * time.Minute
+	MaxChatTimeout = OllamaTimeout
+)
+
+type Connection struct {
+	Name     string
+	Provider string
+	Model    string
+	BaseURL  string
+	APIKey   string
+}
 
 type Message struct {
 	Role    string `json:"role"`
@@ -18,5 +36,5 @@ type ChatResponse struct {
 }
 
 type Provider interface {
-	Chat(context.Context, string, ChatRequest) (ChatResponse, error)
+	Chat(context.Context, Connection, ChatRequest) (ChatResponse, error)
 }
