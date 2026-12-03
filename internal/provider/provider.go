@@ -2,6 +2,14 @@ package provider
 
 import (
 	"context"
+	"time"
+)
+
+// Timeout budgets for non-streaming requests.
+const (
+	OpenAITimeout  = 60 * time.Second
+	OllamaTimeout  = 10 * time.Minute
+	MaxChatTimeout = OllamaTimeout
 )
 
 type Connection struct {

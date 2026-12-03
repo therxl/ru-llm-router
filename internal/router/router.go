@@ -14,11 +14,13 @@ type ChatResponse = provider.ChatResponse
 
 type Router struct {
 	connections map[string]config.ConnectionConfig
+	models      map[string][]config.ConnectionConfig
 	providers   map[string]Provider
 }
 
 func New(cfg config.Config, providers map[string]Provider) (*Router, error) {
 	connections := make(map[string]config.ConnectionConfig, len(cfg.Connections))
+	models := make(map[string][]config.ConnectionConfig)
 	for _, connection := range cfg.Connections {
 		if _, ok := providers[connection.Provider]; !ok {
 			return nil, fmt.Errorf("connection %q uses unsupported provider %q", connection.Name, connection.Provider)
@@ -27,17 +29,23 @@ func New(cfg config.Config, providers map[string]Provider) (*Router, error) {
 			return nil, fmt.Errorf("duplicate connection name %q", connection.Name)
 		}
 		connections[connection.Name] = connection
-		if _, exists := connections[connection.Model]; !exists {
-			connections[connection.Model] = connection
-		}
+		models[connection.Model] = append(models[connection.Model], connection)
 	}
-	return &Router{connections: connections, providers: providers}, nil
+	return &Router{connections: connections, models: models, providers: providers}, nil
 }
 
 func (r *Router) Chat(ctx context.Context, req ChatRequest) (ChatResponse, error) {
 	connection, ok := r.connections[req.Model]
 	if !ok {
-		return ChatResponse{}, fmt.Errorf("unknown model or connection %q", req.Model)
+		matches := r.models[req.Model]
+		switch len(matches) {
+		case 0:
+			return ChatResponse{}, fmt.Errorf("unknown model or connection %q", req.Model)
+		case 1:
+			connection = matches[0]
+		default:
+			return ChatResponse{}, fmt.Errorf("ambiguous model %q: use a connection name", req.Model)
+		}
 	}
 	adapter := r.providers[connection.Provider]
 	req.Model = connection.Model

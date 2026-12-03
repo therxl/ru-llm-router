@@ -13,12 +13,12 @@ import (
 func TestConnectionsHandlerReturnsPublicMetadataOnly(t *testing.T) {
 	handler := NewConnectionsHandler([]config.ConnectionConfig{
 		{
-			Name: "cloud-chat",
-			Provider: "openai",
-			Model: "gpt-test",
-			BaseURL: "https://provider.example/v1",
+			Name:      "cloud-chat",
+			Provider:  "openai",
+			Model:     "gpt-test",
+			BaseURL:   "https://provider.example/v1",
 			APIKeyEnv: "PROVIDER_API_KEY",
-			APIKey: "secret-value",
+			APIKey:    "secret-value",
 		},
 	})
 

@@ -5,11 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/therxl/ru-llm-router/internal/provider"
 )
@@ -22,7 +20,7 @@ type Provider struct {
 
 func New() *Provider {
 	return &Provider{
-		client: &http.Client{Timeout: 120 * time.Second},
+		client: &http.Client{Timeout: provider.OllamaTimeout},
 	}
 }
 
@@ -35,14 +33,14 @@ type chatRequest struct {
 type chatResponse struct {
 	Model   string `json:"model"`
 	Message struct {
-		Content string `json:"content"`
+		Content *string `json:"content"`
 	} `json:"message"`
 }
 
 func (p *Provider) Chat(ctx context.Context, connection provider.Connection, req provider.ChatRequest) (provider.ChatResponse, error) {
 	endpoint, err := chatURL(connection.BaseURL)
 	if err != nil {
-		return provider.ChatResponse{}, err
+		return provider.ChatResponse{}, fmt.Errorf("invalid provider base_url: %w", provider.NewError(provider.InvalidConfig))
 	}
 
 	payload, err := json.Marshal(chatRequest{
@@ -56,30 +54,33 @@ func (p *Provider) Chat(ctx context.Context, connection provider.Connection, req
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return provider.ChatResponse{}, fmt.Errorf("create Ollama request: %w", err)
+		return provider.ChatResponse{}, provider.NewError(provider.InvalidConfig)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
 
 	resp, err := p.client.Do(httpReq)
 	if err != nil {
-		return provider.ChatResponse{}, fmt.Errorf("send Ollama request: %w", err)
+		return provider.ChatResponse{}, provider.TransportError(err)
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
+	body, err := provider.ReadResponse(resp.Body, maxResponseBody)
 	if err != nil {
-		return provider.ChatResponse{}, fmt.Errorf("read Ollama response: %w", err)
+		return provider.ChatResponse{}, err
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return provider.ChatResponse{}, fmt.Errorf("Ollama returned HTTP %d", resp.StatusCode)
+		return provider.ChatResponse{}, provider.HTTPError(resp.StatusCode, body, true)
 	}
 
 	var result chatResponse
 	if err := json.Unmarshal(body, &result); err != nil {
-		return provider.ChatResponse{}, fmt.Errorf("decode Ollama response: %w", err)
+		return provider.ChatResponse{}, provider.NewError(provider.InvalidResponse)
 	}
 
+	if result.Message.Content == nil || strings.TrimSpace(*result.Message.Content) == "" {
+		return provider.ChatResponse{}, provider.NewError(provider.InvalidResponse)
+	}
 	model := result.Model
 	if model == "" {
 		model = connection.Model
@@ -87,7 +88,7 @@ func (p *Provider) Chat(ctx context.Context, connection provider.Connection, req
 
 	return provider.ChatResponse{
 		Model:   model,
-		Content: result.Message.Content,
+		Content: *result.Message.Content,
 	}, nil
 }
 

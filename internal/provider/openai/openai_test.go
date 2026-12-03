@@ -3,6 +3,7 @@ package openai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -49,5 +50,30 @@ func TestChatRejectsInvalidBaseURL(t *testing.T) {
 	_, err := New().Chat(context.Background(), provider.Connection{Model: "model", BaseURL: "not-a-url"}, provider.ChatRequest{})
 	if err == nil || !strings.Contains(err.Error(), "base_url") {
 		t.Fatalf("expected base_url error, got %v", err)
+	}
+}
+
+func TestClassifiedResponses(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		body   string
+		want   provider.ErrorKind
+	}{
+		{401, `secret`, provider.AuthError}, {429, `{"error":{"code":"insufficient_quota"}}`, provider.QuotaExceeded}, {503, `secret`, provider.Unavailable}, {200, `{}`, provider.InvalidResponse}, {200, `null`, provider.InvalidResponse}, {200, `broken`, provider.InvalidResponse},
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(c.status); _, _ = w.Write([]byte(c.body)) }))
+		_, err := New().Chat(context.Background(), provider.Connection{BaseURL: server.URL, Model: "test"}, provider.ChatRequest{})
+		server.Close()
+		var e *provider.Error
+		if !errors.As(err, &e) || e.Kind != c.want {
+			t.Fatalf("status %d: %v", c.status, err)
+		}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	server.Close()
+	_, err := New().Chat(context.Background(), provider.Connection{BaseURL: server.URL, Model: "test"}, provider.ChatRequest{})
+	var e *provider.Error
+	if !errors.As(err, &e) || e.Kind != provider.Unavailable {
+		t.Fatal(err)
 	}
 }

@@ -21,6 +21,10 @@ const confirmDeleteChat = document.getElementById("confirm-delete-chat");
 
 const STORAGE_KEY = "ru-llm-router-dialogs";
 const OLD_STORAGE_KEY = "ru-llm-router-chat";
+const BACKUP_STORAGE_KEY = STORAGE_KEY + "-backup";
+let loadedSnapshot = null;
+let storageBlocked = true;
+let storageWarning = "";
 
 const originalSendButtonText = sendButton.textContent;
 const originalInputPlaceholder = input.placeholder;
@@ -70,15 +74,66 @@ function getLastUserMessageIndex(chat) {
     return -1;
 }
 
+function validateState(state) {
+    if (!state || !Array.isArray(state.chats)) throw new Error("Некорректная история диалогов");
+    const ids = new Set();
+    for (const chat of state.chats) {
+        if (!chat || typeof chat.id !== "string" || !chat.id || ids.has(chat.id) ||
+            typeof chat.title !== "string" || typeof chat.model !== "string" || !chat.model.trim() ||
+            !Array.isArray(chat.messages) || chat.messages.some(message =>
+                !message || !["user", "assistant", "system"].includes(message.role) ||
+                typeof message.content !== "string")) {
+            throw new Error("Повреждённый диалог; исходные данные сохранены");
+        }
+        ids.add(chat.id);
+    }
+    return state;
+}
+
+function showStorageWarning(message) {
+    storageWarning = message;
+    let warning = document.getElementById("storage-warning");
+    if (!warning) {
+        warning = document.createElement("div");
+        warning.id = "storage-warning";
+        warning.className = "system";
+        warning.setAttribute("role", "alert");
+        form.before(warning);
+    }
+    warning.textContent = message;
+}
+
 function saveState() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        chats,
-        activeChatId
-    }));
+    if (storageBlocked) return false;
+    try {
+        const current = localStorage.getItem(STORAGE_KEY);
+        if (current !== loadedSnapshot) {
+            storageBlocked = true;
+            throw new Error("История изменилась вне этой вкладки. Сохраните нужный текст и обновите страницу.");
+        }
+        const next = JSON.stringify(validateState({chats, activeChatId}));
+        if (current === next) return true;
+        if (current !== null) {
+            validateState(JSON.parse(current));
+            localStorage.setItem(BACKUP_STORAGE_KEY, current);
+        }
+        localStorage.setItem(STORAGE_KEY, next);
+        loadedSnapshot = next;
+        return true;
+    } catch (error) {
+        storageBlocked = true;
+        showStorageWarning("История не сохранена: " + error.message + ". Не закрывайте страницу, пока не скопируете новые сообщения.");
+        setSendingState(isSending);
+        return false;
+    }
 }
 
 function getModelName(model) {
     return connectionLabels.get(model) || model;
+}
+
+function isConnectionAvailable(model) {
+    return availableConnections.some(item => item.name === model);
 }
 
 async function loadConnections() {
@@ -89,7 +144,7 @@ async function loadConnections() {
         throw new Error(data.error?.message || "Не удалось загрузить подключения");
     }
 
-    if (!Array.isArray(data.connections) || data.connections.length === 0) {
+    if (!Array.isArray(data.connections)) {
         throw new Error("В конфигурации не найдено ни одного подключения");
     }
 
@@ -103,6 +158,8 @@ async function loadConnections() {
         connectionLabels.set(item.name, option.textContent);
         connection.appendChild(option);
     });
+
+    connection.disabled = false;
 }
 
 function closeChatMenus() {
@@ -112,7 +169,7 @@ function closeChatMenus() {
 }
 
 function openDeleteChatDialog(chat) {
-    if (isSending || editingMessage) return;
+    if (isSending || editingMessage || storageBlocked) return;
 
     chatIdToDelete = chat.id;
 
@@ -123,7 +180,7 @@ function openDeleteChatDialog(chat) {
 }
 
 function openRenameChatDialog(chat) {
-    if (isSending || editingMessage) return;
+    if (isSending || editingMessage || storageBlocked) return;
 
     chatIdToRename = chat.id;
     renameChatInput.value = chat.title;
@@ -138,7 +195,8 @@ function renderChatList() {
     const groups = new Map();
 
     chats.forEach(chat => {
-        const modelName = getModelName(chat.model);
+        const modelName = getModelName(chat.model) +
+            (isConnectionAvailable(chat.model) ? "" : " — недоступно");
 
         if (!groups.has(modelName)) {
             groups.set(modelName, []);
@@ -179,7 +237,6 @@ function renderChatList() {
                 connection.value = chat.model;
 
                 renderChat();
-                saveState();
             });
 
             const menuButton = document.createElement("button");
@@ -192,7 +249,7 @@ function renderChatList() {
             menuButton.addEventListener("click", event => {
                 event.stopPropagation();
 
-                if (isSending || editingMessage) return;
+                if (isSending || editingMessage || storageBlocked) return;
 
                 const existingMenu = entry.querySelector(".chat-context-menu");
 
@@ -421,6 +478,7 @@ function addMessage(role, content, model = null, chat = null, messageIndex = -1)
     const isLastUserMessage =
         role === "user" &&
         chat &&
+        isConnectionAvailable(chat.model) &&
         messageIndex >= 0 &&
         messageIndex === getLastUserMessageIndex(chat);
 
@@ -467,12 +525,20 @@ function renderChat() {
         });
     }
 
+    if (chat && !isConnectionAvailable(chat.model)) {
+        const warning = document.createElement("div");
+        warning.className = "system";
+        warning.setAttribute("role", "status");
+        warning.textContent = `Подключение «${chat.model}» недоступно. История сохранена. Верните подключение в конфигурацию и обновите страницу.`;
+        messagesElement.appendChild(warning);
+    }
+    setSendingState(isSending);
     renderChatList();
     messagesElement.scrollTop = messagesElement.scrollHeight;
 }
 
 function createNewChat(model = connection.value || availableConnections[0]?.name) {
-    if (!model) return;
+    if (storageBlocked || !isConnectionAvailable(model)) return;
 
     const chat = createChat(model);
 
@@ -485,7 +551,7 @@ function createNewChat(model = connection.value || availableConnections[0]?.name
 }
 
 function deleteActiveChat() {
-    if (!chatIdToDelete || isSending || editingMessage) return;
+    if (!chatIdToDelete || isSending || editingMessage || storageBlocked) return;
 
     const deletedChatId = chatIdToDelete;
 
@@ -498,10 +564,10 @@ function deleteActiveChat() {
     chatIdToDelete = null;
     deleteChatDialog.close();
 
-    if (!getActiveChat()) {
+    if (!getActiveChat() && availableConnections.length) {
         createNewChat(availableConnections[0]?.name);
     } else {
-        connection.value = getActiveChat().model;
+        connection.value = getActiveChat()?.model || "";
         renderChat();
         saveState();
     }
@@ -509,18 +575,21 @@ function deleteActiveChat() {
 
 function setSendingState(sending) {
     isSending = sending;
-    sendButton.disabled = sending;
+    const chat = getActiveChat();
+    const unavailable = storageBlocked || !chat || !isConnectionAvailable(chat.model);
+    sendButton.disabled = sending || unavailable;
+    input.disabled = unavailable;
     connection.disabled = sending;
-    newChatButton.disabled = sending;
+    newChatButton.disabled = sending || storageBlocked || availableConnections.length === 0;
     cancelEditButton.disabled = sending;
 }
 
 function startMessageEdit(chatId, messageIndex) {
-    if (isSending || editingMessage) return;
+    if (isSending || editingMessage || storageBlocked) return;
 
     const chat = chats.find(item => item.id === chatId);
 
-    if (!chat || chat.id !== activeChatId) return;
+    if (!chat || chat.id !== activeChatId || !isConnectionAvailable(chat.model)) return;
 
     const message = chat.messages[messageIndex];
 
@@ -573,12 +642,12 @@ function cancelMessageEdit() {
 }
 
 async function saveMessageEdit() {
-    if (!editingMessage || isSending) return;
+    if (!editingMessage || isSending || storageBlocked) return;
 
     const state = editingMessage;
     const chat = chats.find(item => item.id === state.chatId);
 
-    if (!chat) {
+    if (!chat || !isConnectionAvailable(chat.model)) {
         cancelMessageEdit();
         return;
     }
@@ -651,14 +720,15 @@ async function saveMessageEdit() {
     cancelEditButton.hidden = true;
     form.classList.remove("editing-message-form");
 
-    saveState();
+    const saved = saveState();
     renderChat();
+    if (!saved) return;
 
     await requestAssistantResponse(chat, chat.model);
 }
 
 async function requestAssistantResponse(chat, selectedConnection) {
-    if (isSending) return;
+    if (storageBlocked || isSending || selectedConnection !== chat.model || !isConnectionAvailable(selectedConnection)) return;
 
     setSendingState(true);
 
@@ -713,87 +783,52 @@ async function requestAssistantResponse(chat, selectedConnection) {
 }
 
 function loadState() {
-    const saved = localStorage.getItem(STORAGE_KEY);
-
-    if (saved) {
-        try {
-            const state = JSON.parse(saved);
-
-            if (Array.isArray(state.chats)) {
-                chats = state.chats;
-            }
-
-            activeChatId = state.activeChatId;
-        } catch {
-            chats = [];
-            activeChatId = null;
-        }
+    loadedSnapshot = localStorage.getItem(STORAGE_KEY);
+    if (loadedSnapshot !== null) {
+        const state = validateState(JSON.parse(loadedSnapshot));
+        chats = state.chats;
+        activeChatId = state.activeChatId;
     } else {
-        // Перенос истории из предыдущей версии приложения.
+        // Не создаём новую историю поверх отсутствующего основного ключа,
+        // если существует резервная копия.
+        if (localStorage.getItem(BACKUP_STORAGE_KEY) !== null) {
+            throw new Error("Основная история отсутствует, резервная копия сохранена");
+        }
         const oldSaved = localStorage.getItem(OLD_STORAGE_KEY);
-
-        if (oldSaved) {
-            try {
-                const oldState = JSON.parse(oldSaved);
-                const legacyModel = oldState.connection;
-                const model = availableConnections.some(item => item.name === legacyModel)
-                    ? legacyModel
-                    : availableConnections[0].name;
-                const chat = createChat(model);
-
-                if (Array.isArray(oldState.history)) {
-                    chat.messages = oldState.history.map(message => ({
-                        role: message.role,
-                        content: message.content,
-                        model: message.role === "assistant"
-                            ? chat.model
-                            : null
-                    }));
-                }
-
-                if (chat.messages.length > 0) {
-                    const firstUserMessage = chat.messages.find(
-                        message => message.role === "user"
-                    );
-
-                    chat.title = firstUserMessage
-                        ? firstUserMessage.content.slice(0, 35)
-                        : "Старый диалог";
-
-                    chats.push(chat);
-                    activeChatId = chat.id;
-                }
-            } catch {
-                // Если старые данные повреждены, начинаем с чистого чата.
-            }
+        if (oldSaved !== null) {
+            const oldState = JSON.parse(oldSaved);
+            if (!oldState || !Array.isArray(oldState.history)) throw new Error("Повреждена старая история");
+            const model = typeof oldState.connection === "string" && oldState.connection.trim()
+                ? oldState.connection : "Неизвестное подключение";
+            const chat = createChat(model);
+            chat.messages = oldState.history.map(message => ({
+                role: message.role, content: message.content,
+                model: message.role === "assistant" ? model : null
+            }));
+            chat.title = chat.messages.find(message => message.role === "user")?.content.slice(0, 35) || "Старый диалог";
+            validateState({chats: [chat]});
+            if (chat.messages.length) chats = [chat];
         }
     }
-
-    // Если подключение из сохранённого чата удалили из конфигурации,
-    // назначаем первое доступное подключение, чтобы чат оставался отправляемым.
-    chats.forEach(chat => {
-        if (!availableConnections.some(item => item.name === chat.model)) {
-            chat.model = availableConnections[0].name;
-        }
-    });
-
-    if (!getActiveChat() && chats.length > 0) {
-        activeChatId = chats[0].id;
+    if (!getActiveChat()) activeChatId = chats[0]?.id || null;
+    if (!getActiveChat() && availableConnections.length) {
+        const chat = createChat(availableConnections[0].name);
+        chats.push(chat);
+        activeChatId = chat.id;
     }
-
-    if (!getActiveChat()) {
-        createNewChat();
-    } else {
-        connection.value = getActiveChat().model;
-        renderChat();
-        saveState();
-    }
+    storageBlocked = false;
+    connection.value = getActiveChat()?.model || "";
+    renderChat();
+    // Загрузка страницы сама по себе не меняет сохранённые данные.
 }
 
 // Создание нового чата
 
 newChatButton.addEventListener("click", () => {
-    if (isSending || editingMessage) return;
+    if (isSending || editingMessage || storageBlocked) return;
+    if (!isConnectionAvailable(connection.value)) {
+        connection.value = availableConnections[0]?.name || "";
+    }
     newChatDialog.showModal();
 });
 
@@ -804,7 +839,7 @@ cancelNewChat.addEventListener("click", () => {
 createChatForm.addEventListener("submit", event => {
     event.preventDefault();
 
-    if (isSending || editingMessage) return;
+    if (isSending || editingMessage || storageBlocked) return;
 
     createNewChat(connection.value);
     newChatDialog.close();
@@ -821,7 +856,7 @@ cancelRenameChat.addEventListener("click", () => {
 renameChatForm.addEventListener("submit", event => {
     event.preventDefault();
 
-    if (!chatIdToRename || isSending || editingMessage) return;
+    if (!chatIdToRename || isSending || editingMessage || storageBlocked) return;
 
     const newTitle = renameChatInput.value.trim();
 
@@ -878,7 +913,7 @@ deleteChatDialog.addEventListener("cancel", () => {
 form.addEventListener("submit", async event => {
     event.preventDefault();
 
-    if (isSending) return;
+    if (isSending || storageBlocked) return;
 
     if (editingMessage) {
         await saveMessageEdit();
@@ -890,7 +925,7 @@ form.addEventListener("submit", async event => {
     if (!text) return;
 
     const chat = getActiveChat();
-    if (!chat) return;
+    if (!chat || !isConnectionAvailable(chat.model)) return;
 
     chat.messages.push({
         role: "user",
@@ -908,8 +943,9 @@ form.addEventListener("submit", async event => {
 
     input.value = "";
 
-    saveState();
+    const saved = saveState();
     renderChat();
+    if (!saved) return;
 
     await requestAssistantResponse(chat, chat.model);
 });
@@ -952,7 +988,7 @@ document.addEventListener("keydown", event => {
         return;
     }
 
-    if (editingMessage) return;
+    if (editingMessage || input.disabled) return;
 
     input.focus();
     input.value += event.key;
@@ -962,12 +998,18 @@ document.addEventListener("keydown", event => {
 async function initialize() {
     try {
         await loadConnections();
-        loadState();
     } catch (error) {
         connection.disabled = true;
         newChatButton.disabled = true;
         sendButton.disabled = true;
-        messagesElement.textContent = `Не удалось загрузить список подключений: ${error.message}`;
+        showStorageWarning(`Не удалось загрузить подключения: ${error.message}`);
+    }
+    try {
+        loadState();
+    } catch (error) {
+        storageBlocked = true;
+        showStorageWarning("Не удалось восстановить историю: " + error.message + ". Данные не перезаписаны.");
+        setSendingState(false);
     }
 }
 

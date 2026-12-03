@@ -5,11 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/therxl/ru-llm-router/internal/provider"
 )
@@ -21,7 +19,7 @@ type Provider struct {
 }
 
 func New() *Provider {
-	return &Provider{client: &http.Client{Timeout: 60 * time.Second}}
+	return &Provider{client: &http.Client{Timeout: provider.OpenAITimeout}}
 }
 
 type chatRequest struct {
@@ -33,7 +31,7 @@ type chatResponse struct {
 	Model   string `json:"model"`
 	Choices []struct {
 		Message struct {
-			Content string `json:"content"`
+			Content *string `json:"content"`
 		} `json:"message"`
 	} `json:"choices"`
 }
@@ -41,7 +39,7 @@ type chatResponse struct {
 func (p *Provider) Chat(ctx context.Context, connection provider.Connection, req provider.ChatRequest) (provider.ChatResponse, error) {
 	endpoint, err := completionURL(connection.BaseURL)
 	if err != nil {
-		return provider.ChatResponse{}, err
+		return provider.ChatResponse{}, fmt.Errorf("invalid provider base_url: %w", provider.NewError(provider.InvalidConfig))
 	}
 
 	payload, err := json.Marshal(chatRequest{Model: connection.Model, Messages: req.Messages})
@@ -51,7 +49,7 @@ func (p *Provider) Chat(ctx context.Context, connection provider.Connection, req
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return provider.ChatResponse{}, fmt.Errorf("create provider request: %w", err)
+		return provider.ChatResponse{}, provider.NewError(provider.InvalidConfig)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
@@ -61,31 +59,31 @@ func (p *Provider) Chat(ctx context.Context, connection provider.Connection, req
 
 	resp, err := p.client.Do(httpReq)
 	if err != nil {
-		return provider.ChatResponse{}, fmt.Errorf("send provider request: %w", err)
+		return provider.ChatResponse{}, provider.TransportError(err)
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
+	body, err := provider.ReadResponse(resp.Body, maxResponseBody)
 	if err != nil {
-		return provider.ChatResponse{}, fmt.Errorf("read provider response: %w", err)
+		return provider.ChatResponse{}, err
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return provider.ChatResponse{}, fmt.Errorf("provider returned HTTP %d", resp.StatusCode)
+		return provider.ChatResponse{}, provider.HTTPError(resp.StatusCode, body, false)
 	}
 
 	var result chatResponse
 	if err := json.Unmarshal(body, &result); err != nil {
-		return provider.ChatResponse{}, fmt.Errorf("decode provider response: %w", err)
+		return provider.ChatResponse{}, provider.NewError(provider.InvalidResponse)
 	}
-	if len(result.Choices) == 0 {
-		return provider.ChatResponse{}, fmt.Errorf("provider response contains no choices")
+	if len(result.Choices) == 0 || result.Choices[0].Message.Content == nil || strings.TrimSpace(*result.Choices[0].Message.Content) == "" {
+		return provider.ChatResponse{}, provider.NewError(provider.InvalidResponse)
 	}
 
 	model := result.Model
 	if model == "" {
 		model = connection.Model
 	}
-	return provider.ChatResponse{Model: model, Content: result.Choices[0].Message.Content}, nil
+	return provider.ChatResponse{Model: model, Content: *result.Choices[0].Message.Content}, nil
 }
 
 func completionURL(baseURL string) (string, error) {
